@@ -131,9 +131,14 @@ async def make_query(provider, field_names, project, duration, filters, max_hits
     #if "no_query" in filters:  # Don't show results with query strings in them
     #    q = q.exclude("wildcard", **{field_names["uri"]+".keyword": "*="})
 
+    # Use the "map" hint on the URL aggregations. Without it, OpenSearch loads every distinct URL in each
+    # index into its field data cache, not just the URLs that match this project.
+
     # Bucket sorting by most downloaded items
     main_bucket = q.aggs.bucket(
-        "most_downloads", elasticsearch_dsl.A("terms", field=f"{field_names['uri']}.keyword", size=max_hits)
+        "most_downloads", elasticsearch_dsl.A(
+            "terms", field=f"{field_names['uri']}.keyword", size=max_hits, execution_hint="map"
+        )
     )
     main_bucket.metric("useragents", "terms", field=field_names["useragent"]+".keyword", size=max_ua)
     main_bucket.bucket("per_day", "date_histogram", interval="day", field=field_names["timestamp"]
@@ -147,7 +152,9 @@ async def make_query(provider, field_names, project, duration, filters, max_hits
 
     # Bucket sorting by most bytes downloaded (may differ from most downloads top 60!)
     main_bucket = q.aggs.bucket(
-        "most_traffic", elasticsearch_dsl.A("terms", field=f"{field_names['uri']}.keyword", size=max_hits, order={"bytes_sum": "desc"})
+        "most_traffic", elasticsearch_dsl.A(
+            "terms", field=f"{field_names['uri']}.keyword", size=max_hits, order={"bytes_sum": "desc"}, execution_hint="map"
+        )
     )
     main_bucket.metric("useragents", "terms", field=field_names["useragent"]+".keyword", size=max_ua)
     main_bucket.metric(
